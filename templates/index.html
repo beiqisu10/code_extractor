@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Code Extractor | FastAPI + PaddleOCR</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #eef2f7;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14);
+            overflow: hidden;
+        }
+
+        .header {
+            background: #213547;
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+
+        .upload-area {
+            padding: 40px;
+            text-align: center;
+            background: #f7f9fc;
+            border-bottom: 1px solid #e1e8ed;
+        }
+
+        .upload-box {
+            border: 2px dashed #cbd5e0;
+            border-radius: 8px;
+            padding: 40px;
+            background: white;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .upload-box:hover {
+            border-color: #2b7a78;
+            background: #f0fdfa;
+        }
+
+        .upload-box.dragover {
+            border-color: #2b7a78;
+            background: #ccfbf1;
+        }
+
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+
+        .upload-text {
+            color: #4a5568;
+            font-size: 1.1em;
+            margin-bottom: 8px;
+        }
+
+        .upload-hint {
+            color: #a0aec0;
+            font-size: 0.9em;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        .btn {
+            background: #2b7a78;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin-top: 20px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(43, 122, 120, 0.3);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .result-area {
+            display: flex;
+            min-height: 600px;
+        }
+
+        .image-panel, .code-panel {
+            flex: 1;
+            padding: 20px;
+            border-right: 1px solid #e1e8ed;
+        }
+
+        .code-panel {
+            border-right: none;
+        }
+
+        .panel-title {
+            font-weight: 600;
+            font-size: 1.1em;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #e1e8ed;
+            color: #2d3748;
+        }
+
+        .image-container {
+            background: #f7f9fc;
+            border-radius: 8px;
+            overflow: auto;
+            text-align: center;
+            min-height: 500px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .image-container img {
+            max-width: 100%;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .code-container {
+            background: #1e1e1e;
+            border-radius: 8px;
+            overflow: auto;
+            min-height: 500px;
+            position: relative;
+        }
+
+        .code-container pre {
+            margin: 0;
+            padding: 15px;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', monospace;
+            font-size: 13px;
+            line-height: 1.5;
+            color: #d4d4d4;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .copy-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: #2d2d2d;
+            color: white;
+            border: none;
+            padding: 5px 12px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: background 0.2s;
+        }
+
+        .copy-btn:hover {
+            background: #007acc;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .status.success {
+            background: #c6f6d5;
+            color: #22543d;
+            display: block;
+        }
+
+        .status.error {
+            background: #fed7d7;
+            color: #742a2a;
+            display: block;
+        }
+
+        .stats {
+            margin-top: 10px;
+            font-size: 0.9em;
+            color: #718096;
+        }
+
+        @media (max-width: 768px) {
+            .result-area {
+                flex-direction: column;
+            }
+            
+            .image-panel, .code-panel {
+                border-right: none;
+                border-bottom: 1px solid #e1e8ed;
+            }
+            
+            .container {
+                border-radius: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Image Code Extractor</h1>
+            <p>Upload a code screenshot, extract the text, and compare image and code side by side.</p>
+        </div>
+
+        <div class="upload-area">
+            <div class="upload-box" id="uploadBox">
+                <div class="upload-icon">+</div>
+                <div class="upload-text">Click or drag an image here to upload</div>
+                <div class="upload-hint">Supports PNG, JPG, JPEG, GIF, BMP, and WEBP up to 16 MB</div>
+            </div>
+            <input type="file" id="fileInput" accept="image/*">
+            <button class="btn" id="uploadBtn">Choose Image</button>
+        </div>
+
+        <div id="status" class="status"></div>
+
+        <div class="result-area" id="resultArea" style="display: none;">
+            <div class="image-panel">
+                <div class="panel-title">Original Image</div>
+                <div class="image-container" id="imageContainer">
+                    <img id="previewImage" alt="Uploaded image preview">
+                </div>
+            </div>
+            <div class="code-panel">
+                <div class="panel-title">Extracted Code</div>
+                <div class="code-container">
+                    <button class="copy-btn" id="copyBtn">Copy</button>
+                    <pre id="codeContent"></pre>
+                </div>
+                <div class="stats" id="stats"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const uploadBox = document.getElementById('uploadBox');
+        const fileInput = document.getElementById('fileInput');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const resultArea = document.getElementById('resultArea');
+        const previewImage = document.getElementById('previewImage');
+        const codeContent = document.getElementById('codeContent');
+        const statusDiv = document.getElementById('status');
+        const statsDiv = document.getElementById('stats');
+        const copyBtn = document.getElementById('copyBtn');
+        let previewObjectUrl = null;
+
+        uploadBtn.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        uploadBox.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        uploadBox.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadBox.classList.add('dragover');
+        });
+
+        uploadBox.addEventListener('dragleave', () => {
+            uploadBox.classList.remove('dragover');
+        });
+
+        uploadBox.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadBox.classList.remove('dragover');
+            const file = e.dataTransfer.files[0];
+            if (file) {
+                handleFileUpload(file);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                handleFileUpload(file);
+            }
+        });
+
+        copyBtn.addEventListener('click', async () => {
+            const code = codeContent.innerText;
+            try {
+                await navigator.clipboard.writeText(code);
+                copyBtn.textContent = 'Copied';
+                setTimeout(() => {
+                    copyBtn.textContent = 'Copy';
+                }, 2000);
+            } catch (err) {
+                copyBtn.textContent = 'Failed';
+                setTimeout(() => {
+                    copyBtn.textContent = 'Copy';
+                }, 2000);
+            }
+        });
+
+        async function handleFileUpload(file) {
+            const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/bmp', 'image/webp'];
+            if (!allowedTypes.includes(file.type)) {
+                showStatus('Unsupported file type. Please upload an image file.', 'error');
+                return;
+            }
+
+            if (file.size > 16 * 1024 * 1024) {
+                showStatus('File is too large. Maximum size is 16 MB.', 'error');
+                return;
+            }
+
+            showStatus('Uploading and extracting code. Please wait...', 'loading');
+            uploadBtn.disabled = true;
+
+            if (previewObjectUrl) {
+                URL.revokeObjectURL(previewObjectUrl);
+            }
+            previewObjectUrl = URL.createObjectURL(file);
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    resultArea.style.display = 'flex';
+                    previewImage.src = previewObjectUrl;
+                    codeContent.textContent = data.code || 'No code was detected.';
+                    statsDiv.textContent = `${data.line_count} lines | File: ${data.filename}`;
+                    showStatus('Extraction completed.', 'success');
+                } else {
+                    showStatus(data.detail || data.error || 'Extraction failed.', 'error');
+                    resultArea.style.display = 'none';
+                    URL.revokeObjectURL(previewObjectUrl);
+                    previewObjectUrl = null;
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showStatus('Network error. Please try again.', 'error');
+                resultArea.style.display = 'none';
+                URL.revokeObjectURL(previewObjectUrl);
+                previewObjectUrl = null;
+            } finally {
+                uploadBtn.disabled = false;
+                fileInput.value = '';
+            }
+        }
+
+        function showStatus(message, type) {
+            statusDiv.className = 'status';
+            if (type === 'loading') {
+                statusDiv.innerHTML = `<span class="loading"></span> ${message}`;
+                statusDiv.style.display = 'block';
+                statusDiv.style.background = '#e3f2fd';
+                statusDiv.style.color = '#0d47a1';
+            } else if (type === 'success') {
+                statusDiv.innerHTML = message;
+                statusDiv.style.display = 'block';
+                statusDiv.style.background = '#c6f6d5';
+                statusDiv.style.color = '#22543d';
+                setTimeout(() => {
+                    statusDiv.style.display = 'none';
+                }, 3000);
+            } else if (type === 'error') {
+                statusDiv.innerHTML = message;
+                statusDiv.style.display = 'block';
+                statusDiv.style.background = '#fed7d7';
+                statusDiv.style.color = '#742a2a';
+                setTimeout(() => {
+                    statusDiv.style.display = 'none';
+                }, 5000);
+            }
+        }
+    </script>
+</body>
+</html>
